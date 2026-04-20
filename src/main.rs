@@ -4,35 +4,34 @@ use axum::{
     routing::get,
     Router,
 };
+use std::net::SocketAddr;
 
-async fn ws_handler(ws:WebSocketUpgrade) -> Response {
-    ws.on_upgrade(handler_socket)
+async fn ws_handler(ws: WebSocketUpgrade) -> Response {
+    ws.on_upgrade(handle_socket)  // ← исправлено: handler_socket → handle_socket
 }
 
 async fn handle_socket(mut socket: WebSocket) {
-    while let Some(Ok(msg)) = socket.recv().await{
+    while let Some(Ok(msg)) = socket.recv().await {
         match msg {
             Message::Text(text) => {
                 println!("RECEIVED: {}", text);
-                if socket.send(Message::Text(format!("ECHO:: {}", text))).await.is_arr() {
-                    break;
+                // ← исправлено: is_arr() → is_err()
+                if socket.send(Message::Text(format!("ECHO:: {}", text))).await.is_err() {
+                    break;  // клиент отключился
                 }
-
             }
             Message::Close(_) => break,
             _ => {}
- 
         }
     }
 }
 
 #[tokio::main]
 async fn main() {
-    let app =  Router::new().route("/ws", get(ws_handler));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000");
-        .await
-        .unwrap();
-    println!("server run @ ws://127.0.0.1:3000/ws");
+    let app = Router::new().route("/ws", get(ws_handler));
+    let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
+    println!("server run @ ws://{}", addr);
+
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
-    
-}
+} //https://youtu.be/B9pkdtplToM?list=RDEMgsaij1GTvwLv32X7FgN14Q
